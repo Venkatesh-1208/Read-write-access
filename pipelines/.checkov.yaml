@@ -1,0 +1,21 @@
+# MCP Platform-Governed Checkov Configuration
+# Owned and maintained exclusively by MCP Platform Team.
+# Application teams cannot modify or bypass these controls (FR-07, FR-15).
+
+framework:
+  - terraform
+  - bicep
+  - arm
+  - dockerfile
+  - kubernetes
+
+quiet: false
+compact: true
+download-external-modules: false
+
+# Enforce strict failure on any policy violation not explicitly exempted by MCP Platform
+soft-fail: false
+
+# Example: Skip only MCP-approved global exceptions (document rationale for audit)
+# skip-check:
+#   - CKV_AZURE_XXX  # Approved exception ref: MCP-SEC-001

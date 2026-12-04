@@ -1,0 +1,107 @@
+# MCP Platform-Controlled Pull Request Validation Pipeline
+# Store this file in the LOCKED platform repository (e.g., mcp-platform-pipelines)
+# and attach it as a Required Build Validation policy on all onboarded monorepos.
+# Application teams have Read-only access to this repo and Deny EditBuildDefinition
+# on the pipeline folder, preventing any bypass of Checkov or branch naming checks.
+
+trigger: none # Only executes as PR Build Validation
+
+pr: none # Triggered via Branch Policy Build Validation
+
+resources:
+  repositories:
+    - repository: platform
+      type: git
+      name: MCP-App-Infrastructure/mcp-platform-pipelines
+      ref: refs/heads/main
+
+variables:
+  - name: BRANCH_NAME_REGEX
+    value: '^(feature|fix|hotfix)/TD-[0-9]+-[a-z0-9-]+$'
+  - name: CHECKOV_VERSION
+    value: '3.2.280'
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+  - stage: GovernanceValidation
+    displayName: 'PR Governance & Checkov Security Validation'
+    jobs:
+      - job: ValidateBranchAndIaC
+        displayName: 'Branch Naming & Checkov Scan'
+        steps:
+          # Checkout the PR's application monorepo code
+          - checkout: self
+            clean: true
+            fetchDepth: 0
+
+          # Checkout the locked MCP Platform repo containing .checkov.yaml
+          - checkout: platform
+            clean: true
+            path: platform-governance
+
+          # 1. Standardized Branch Naming Check (FR-12)
+          - bash: |
+              set -euo pipefail
+              SOURCE_BRANCH="${SYSTEM_PULLREQUEST_SOURCEBRANCH#refs/heads/}"
+              echo "Validating source branch: '${SOURCE_BRANCH}'"
+              if [[ ! "${SOURCE_BRANCH}" =~ ${BRANCH_NAME_REGEX} ]]; then
+                echo "##vso[task.logissue type=error]Branch name '${SOURCE_BRANCH}' violates MCP naming standard: ${BRANCH_NAME_REGEX}"
+                echo "##vso[task.logissue type=error]Expected format example: feature/TD-12345-add-storage-account"
+                exit 1
+              fi
+              echo "Branch naming check passed."
+            displayName: 'Validate Standardized Branch Name (FR-12)'
+
+          # 2. Defense-in-Depth: Ensure PR does not try to tamper with governance files
+          - bash: |
+              set -euo pipefail
+              TARGET_BRANCH="${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
+              CHANGED_FILES=$(git diff --name-only "origin/${TARGET_BRANCH}...HEAD")
+              echo "Changed files in PR:"
+              echo "${CHANGED_FILES}"
+
+              BLOCKED_PATTERN='^(\.azuredevops/CODEOWNERS|\.pipelines/|azure-pipelines.*\.ya?ml|\.checkov\.ya?ml)$'
+              if echo "${CHANGED_FILES}" | grep -E "${BLOCKED_PATTERN}"; then
+                echo "##vso[task.logissue type=error]Application PRs are not permitted to modify pipeline definitions, CODEOWNERS, or Checkov configuration."
+                exit 1
+              fi
+            displayName: 'Verify No Governance/Pipeline Tampering (FR-13, FR-15)'
+
+          # 3. Install Checkov & Run Scan Using Platform-Owned Config (FR-07, AC-04)
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '3.11'
+            displayName: 'Use Python 3.11'
+
+          - bash: |
+              set -euo pipefail
+              python -m pip install --upgrade pip
+              pip install "checkov==${CHECKOV_VERSION}"
+            displayName: 'Install Checkov'
+
+          - bash: |
+              set -o pipefail
+              mkdir -p "$(Build.ArtifactStagingDirectory)/checkov"
+
+              # Always use the Platform-governed .checkov.yaml so contributors cannot override rules
+              checkov \
+                --directory "$(Build.SourcesDirectory)" \
+                --config-file "$(Pipeline.Workspace)/platform-governance/.checkov.yaml" \
+                --output cli \
+                --output junitxml \
+                --output-file-path console,"$(Build.ArtifactStagingDirectory)/checkov"
+
+              CHECKOV_EXIT=$?
+              exit ${CHECKOV_EXIT}
+            displayName: 'Run Mandatory Checkov Security Scan (FR-07)'
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: '$(Build.ArtifactStagingDirectory)/checkov/results_junitxml.xml'
+              testRunTitle: 'Checkov IaC Security Validation'
+              failTaskOnFailedTests: true
+            displayName: 'Publish Checkov Findings to PR Tests Tab'

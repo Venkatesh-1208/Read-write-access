@@ -1,0 +1,16 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+tfplan
+crash.log
+
+# Python / Azure Functions
+__pycache__/
+*.pyc
+.venv/
+venv/
+local.settings.json
+.python_packages/
