@@ -6,6 +6,7 @@ data "azuredevops_project" "iac" {
 }
 
 data "azuredevops_git_repository" "platform" {
+  count      = var.enable_central_platform_repo ? 1 : 0
   project_id = data.azuredevops_project.iac.id
   name       = var.platform_repo_name
 }
@@ -17,7 +18,7 @@ data "azuredevops_git_repository" "app_repos" {
 }
 
 # ---------------------------------------------------------------------------
-# Entra ID Security Groups (Managed by Omada IAM) -> Bound to Azure DevOps
+# Entra ID Security Groups (Created by MCP, Mapped to Omada) -> Bound to ADO
 # ---------------------------------------------------------------------------
 data "azuread_group" "mcp_run_existing" {
   count            = var.create_entra_groups ? 0 : 1
@@ -32,12 +33,30 @@ resource "azuread_group" "mcp_run_created" {
   description      = "MCP RUN team authorized to approve Application IaC pull requests."
 }
 
+data "azuread_group" "mcp_platform_existing" {
+  count            = var.create_entra_groups ? 0 : 1
+  display_name     = var.mcp_platform_entra_group_name
+  security_enabled = true
+}
+
+resource "azuread_group" "mcp_platform_created" {
+  count            = var.create_entra_groups ? 1 : 0
+  display_name     = var.mcp_platform_entra_group_name
+  security_enabled = true
+  description      = "MCP Platform team required to approve edits to pipeline YAML or Checkov configs."
+}
+
 locals {
-  mcp_run_object_id = var.create_entra_groups ? azuread_group.mcp_run_created[0].object_id : data.azuread_group.mcp_run_existing[0].object_id
+  mcp_run_object_id      = var.create_entra_groups ? azuread_group.mcp_run_created[0].object_id : data.azuread_group.mcp_run_existing[0].object_id
+  mcp_platform_object_id = var.create_entra_groups ? azuread_group.mcp_platform_created[0].object_id : data.azuread_group.mcp_platform_existing[0].object_id
 }
 
 resource "azuredevops_group" "mcp_run" {
   origin_id = local.mcp_run_object_id
+}
+
+resource "azuredevops_group" "mcp_platform" {
+  origin_id = local.mcp_platform_object_id
 }
 
 data "azuread_group" "app_existing" {
@@ -68,8 +87,6 @@ resource "azuredevops_group" "app_contributors" {
 # ---------------------------------------------------------------------------
 # Project-Level Least Privilege (FR-01, FR-13, FR-14, FR-15)
 # ---------------------------------------------------------------------------
-# App contributor groups get only basic project visibility. They are NOT added
-# to project-level Contributors, preventing access to unrelated repositories.
 resource "azuredevops_project_permissions" "app_project_read" {
   for_each   = var.application_repositories
   project_id = data.azuredevops_project.iac.id
@@ -87,8 +104,6 @@ resource "azuredevops_project_permissions" "app_project_read" {
   }
 }
 
-# Explicitly deny repo creation/deletion/policy bypass at the project Git root
-# so repo-scoped groups cannot escalate or read unrelated repos by default.
 resource "azuredevops_git_permissions" "project_git_guardrails" {
   for_each   = var.application_repositories
   project_id = data.azuredevops_project.iac.id
@@ -109,7 +124,6 @@ resource "azuredevops_git_permissions" "project_git_guardrails" {
 # ---------------------------------------------------------------------------
 # Repository-Level Isolation & Contributor Profile (FR-01, FR-04, AC-01, AC-02)
 # ---------------------------------------------------------------------------
-# Grant read/branch/commit/push/PR ONLY on the authorized application monorepo.
 resource "azuredevops_git_permissions" "app_repo_contributor" {
   for_each      = var.application_repositories
   project_id    = data.azuredevops_project.iac.id
@@ -123,7 +137,7 @@ resource "azuredevops_git_permissions" "app_repo_contributor" {
     GenericContribute     = "Allow"
     PullRequestContribute = "Allow"
 
-    # Explicitly prohibited capabilities (FR-05, FR-14, FR-15, AC-09)
+    # Prohibited capabilities (FR-05, FR-14, FR-15, AC-09)
     CreateTag         = "Deny"
     ForcePush         = "Deny"
     PolicyExempt      = "Deny"
@@ -135,16 +149,16 @@ resource "azuredevops_git_permissions" "app_repo_contributor" {
   }
 }
 
-# Lock down the MCP Platform repository (contains Checkov rules & PR pipeline)
+# Optional: Lock central platform repo when enable_central_platform_repo = true
 resource "azuredevops_git_permissions" "platform_repo_locked" {
-  for_each      = var.application_repositories
+  for_each      = var.enable_central_platform_repo ? var.application_repositories : {}
   project_id    = data.azuredevops_project.iac.id
-  repository_id = data.azuredevops_git_repository.platform.id
+  repository_id = data.azuredevops_git_repository.platform[0].id
   principal     = azuredevops_group.app_contributors[each.key].id
   replace       = false
 
   permissions = {
-    GenericRead           = "Allow" # Needed so PR validation pipeline logs/templates resolve
+    GenericRead           = "Allow"
     GenericContribute     = "Deny"
     CreateBranch          = "Deny"
     PullRequestContribute = "Deny"
@@ -154,25 +168,23 @@ resource "azuredevops_git_permissions" "platform_repo_locked" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Protected Pipeline Folder Permissions (FR-13, AC-09)
-# ---------------------------------------------------------------------------
+# Optional: Lock validation pipeline folder when validation_pipeline_folder is set
 resource "azuredevops_build_folder_permissions" "validation_folder_locked" {
-  for_each   = var.application_repositories
+  for_each   = var.validation_pipeline_folder != null ? var.application_repositories : {}
   project_id = data.azuredevops_project.iac.id
   path       = var.validation_pipeline_folder
   principal  = azuredevops_group.app_contributors[each.key].id
   replace    = false
 
   permissions = {
-    ViewBuilds                 = "Allow" # Contributors can inspect Checkov output in PRs
+    ViewBuilds                 = "Allow"
     ViewBuildDefinition        = "Allow"
     EditBuildDefinition        = "Deny"
     DeleteBuildDefinition      = "Deny"
     DeleteBuilds               = "Deny"
     EditBuildQuality           = "Deny"
     AdministerBuildPermissions = "Deny"
-    QueueBuilds                = "NotSet" # Triggered automatically by PR Build Validation policy
+    QueueBuilds                = "NotSet"
     StopBuilds                 = "Deny"
   }
 }

@@ -1,35 +1,44 @@
 # MCP RUN & Platform Operational Runbook
 
 ## 1. Purpose
-Operational guidance for **MCP RUN** (PR review & approval) and **MCP Platform** (onboarding new monorepos, Checkov governance, and troubleshooting).
+Operational guidance for **MCP RUN** (PR review, ServiceNow verification & approval) and **MCP Platform** (onboarding monorepos such as the **LIMA** pilot, Entra ID group creation, pipeline protection, and troubleshooting).
 
 ---
 
 ## 2. Onboarding a New Application IaC Monorepo (MCP Platform)
-1. Verify monorepo eligibility (**FR-16**): all application infrastructure resides in a single Git repository.
-2. Ensure Omada/IAM has created the repository-scoped Entra ID group:
-   `AZDO-MCP-IAC-<AppName>-Contributors`
-3. Add the repository entry to `terraform/terraform.tfvars` and run `terraform plan` / `terraform apply`.
-4. Commit `.azuredevops/pull_request_template.md` to the target monorepo's `main` branch.
-5. Run `topdesk-integration/setup-service-hooks.ps1` for the new repository ID.
-6. Provide the `omada_entitlement_mapping` Terraform output to the Omada/IAM team to publish in the catalog.
+1. Confirm monorepo eligibility (**FR-16**): application infrastructure resides in a single Git repository.
+2. Check existing Checkov pipeline ID in the target repository (`az pipelines list`).
+3. Add the repository entry to `terraform/terraform.tfvars` following the Entra ID naming convention:
+   `App-MCP-CO-ADO_PRJ_<projectname>_<role>`
+   *(Pilot example: `App-MCP-CO-ADO_PRJ_LIMA_Contributor`)*
+4. Run `terraform plan` / `terraform apply` (`create_entra_groups = true` creates the Entra ID groups, binds them into ADO, applies repo isolation, pipeline YAML path-filter approval, Squash-only merge, Checkov validation, and MCP RUN mandatory reviewer).
+5. Commit `.azuredevops/pull_request_template.md` to the repository's `main` branch.
+6. Share the `omada_entitlement_mapping` Terraform output with the **Omada/IAM Team** so they link the Entra ID group to an Omada role.
 
 ---
 
-## 3. Pull Request Review Procedure (MCP RUN)
-1. Confirm **Checkov & Branch Naming Validation** is green.
-2. Confirm **TOPdesk Approved & Single-Use Ticket Check** is green; open the linked TOPdesk ticket URL to verify technical scope matches the approved change type.
-3. Review the IaC diff for correctness, blast radius, naming, and operational readiness.
-4. Approve only when satisfied with the latest commit. Remember: any subsequent push resets your approval automatically (**FR-08**).
-5. Complete merge using the controlled merge strategy (Squash / No-fast-forward).
+## 3. Pull Request Review & ServiceNow Process (MCP RUN)
+*(In Q1, ServiceNow verification is a manual RUN procedure; automated webhook linking is planned for Q2.)*
+
+1. Confirm the source branch follows `feature/...` (**FR-12**).
+2. Confirm the **Checkov IaC Security Validation** pipeline check is green (**FR-07**).
+3. **Verify ServiceNow (SNOW) Ticket (FR-09, FR-10):**
+   - Locate the ServiceNow Ticket ID in the PR title/description.
+   - Verify in ServiceNow that the change is **Approved** and has **not** already been used for another PR (1 ticket = 1 PR).
+   - **Do not approve** any PR that lacks a valid, unused ServiceNow ticket.
+4. Review the IaC diff for technical correctness, blast radius, and compliance.
+5. Check whether pipeline YAML or Checkov files were modified (if so, **MCP Platform** approval is also required automatically via path filter).
+6. Approve only when satisfied with the latest commit (new commits reset all votes automatically, **FR-08**).
+7. Complete the PR using **Squash merge**.
+8. **Close / Cancel ServiceNow Ticket:**
+   - Once the PR is merged and processed, **close** the corresponding ServiceNow change.
+   - If the PR is **abandoned** (**FR-11**), **cancel** the matching ServiceNow request (if one exists).
 
 ---
 
 ## 4. Troubleshooting Common Issues
 - **User granted Omada access but gets 403/404 in ADO:**
-  - Verify user is in the Entra ID group `AZDO-MCP-IAC-<AppName>-Contributors`.
-  - Confirm `terraform apply` mapped that group to the specific repo and project-level Limited Reader permissions.
-- **TOPdesk check fails with "Single-use violation":**
-  - Inspect `TopdeskPrBindings` table in Azure Storage to see which PR ID claimed the ticket. If the earlier PR was abandoned and API cancellation failed, verify TOPdesk ticket status and resolve via Service Manager / Platform admin.
-- **Checkov false positive:**
-  - Contributors cannot add inline ignores if disabled/monitored or alter `.checkov.yaml`. MCP Platform reviews exception requests and updates the central `.checkov.yaml` or approved inline suppression policy with an audit reference.
+  - Confirm user is in `App-MCP-CO-ADO_PRJ_<projectname>_<role>` in Entra ID and wait for Entra-to-ADO group sync.
+  - Confirm `terraform apply` granted repo permissions on that specific repo and removed project-wide `Contributors` membership.
+- **PR blocked waiting for MCP Platform approval:**
+  - The PR modified a file matching `pipeline_protected_path_filters` (e.g., `/*.yml`, `/.pipelines/*`, `.checkov.yaml`). MCP Platform must review and approve that change.

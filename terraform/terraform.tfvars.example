@@ -1,20 +1,16 @@
-ado_org_service_url         = "https://dev.azure.com/your-org"
-ado_project_name            = "MCP-App-Infrastructure"
-platform_repo_name          = "mcp-platform-pipelines"
-validation_pipeline_folder  = "\\MCP-Validation"
-checkov_build_definition_id = 42
-mcp_run_entra_group_name    = "AZDO-MCP-IAC-RUN-Approvers"
-create_entra_groups         = false
+ado_org_service_url                = "https://dev.azure.com/your-org"
+ado_project_name                   = "LIMA-Project"
+enable_central_platform_repo       = false
+create_entra_groups                = true
+mcp_run_entra_group_name           = "App-MCP-CO-ADO_PRJ_LIMA_RUN_Approvers"
+mcp_platform_entra_group_name      = "App-MCP-CO-ADO_PRJ_LIMA_Platform_Approvers"
+enable_automated_snow_status_check = false
 
 application_repositories = {
-  billing_portal = {
-    repo_name          = "app-billing-portal-iac"
-    entra_group_name   = "AZDO-MCP-IAC-billing-portal-Contributors"
-    protected_branches = ["refs/heads/main"]
-  }
-  grid_telemetry = {
-    repo_name          = "app-grid-telemetry-iac"
-    entra_group_name   = "AZDO-MCP-IAC-grid-telemetry-Contributors"
-    protected_branches = ["refs/heads/main", "refs/heads/prod"]
+  lima = {
+    repo_name                   = "lima-infra-iac"
+    entra_group_name            = "App-MCP-CO-ADO_PRJ_LIMA_Contributor"
+    protected_branches          = ["refs/heads/main"]
+    checkov_build_definition_id = 42
   }
 }

@@ -1,17 +1,17 @@
 # Controlled Application Team Access to IaC Repositories
 
-End-to-end reference implementation for controlled self-service IaC contributions in Azure DevOps with Omada IAM, Checkov, TOPdesk change control, and MCP RUN exclusive approval.
+Implementation for controlled self-service IaC contributions in Azure DevOps (pilot: **LIMA Team**), aligned with Architecture decisions.
 
-## Directory Structure
-- `terraform/` — Azure DevOps + Entra ID RBAC, repository isolation, pipeline protection, and branch policies.
-- `pipelines/` — Locked MCP Platform PR validation pipeline (branch naming check + Checkov scan).
-- `topdesk-integration/` — Python Azure Function enforcing TOPdesk approval, 1-ticket-to-1-PR lock, and automatic ticket cancellation on PR abandonment, plus ADO Service Hook setup script.
-- `repo-templates/` — Standardized `.azuredevops/pull_request_template.md` for onboarded monorepos.
-- `docs/` — Application Team Contribution Guide (FR-17) and MCP RUN / Platform Operational Runbook.
-
-## Deployment Order
-1. Deploy `pipelines/` into your locked MCP Platform repository and create the ADO pipeline inside folder `\MCP-Validation`.
-2. Deploy `topdesk-integration/` to an Azure Function App + Azure Storage Account.
-3. Update `terraform/terraform.tfvars` and run `terraform init && terraform apply`.
-4. Run `topdesk-integration/setup-service-hooks.ps1` for each onboarded repository.
-5. Publish `docs/application-team-contribution-guide.md` and hand `omada_entitlement_mapping` output to Omada/IAM.
+## Scope & Architecture Alignment
+- **Entra ID Groups (`terraform/`):** Created by MCP following `App-MCP-CO-ADO_PRJ_<projectname>_<role>`, then mapped into **Omada** roles for self-service requests.
+- **Repo Isolation & Branch Policies (`terraform/`):**
+  - Contributors get `Read`, `CreateBranch`, `GenericContribute`, and `PullRequestContribute` **only** on their authorized monorepo.
+  - Direct pushes to `main` and permission/policy edits are denied.
+  - **MCP RUN** is the sole mandatory PR reviewer; votes reset on new commits.
+  - **Pipeline YAML Protection:** Edits to pipeline YAML or Checkov configs inside the repo trigger mandatory **MCP Platform** approval via path-filtered auto-reviewers.
+  - **Squash Merge Only** enforced.
+- **Checkov & Branch Naming:** Uses the repo's existing Checkov validation pipeline as a required PR Build Validation policy; `feature/...` branch naming is documented in the procedure.
+- **ServiceNow Traceability (Q1 Manual / Q2 Automated):**
+  - In Q1, MCP RUN manually verifies the **ServiceNow (SNOW)** ticket before approving, closes it after merge, and cancels matching SNOW requests if a PR is abandoned.
+  - `topdesk-integration/` and `pipelines/` are retained as optional reference scaffolding for the planned Q2 ITSM automation / central platform repo story.
+- **Documentation (`docs/` & `repo-templates/`):** Contribution Guide ready to publish to **Inner Source**, plus the MCP RUN operational runbook and PR template.

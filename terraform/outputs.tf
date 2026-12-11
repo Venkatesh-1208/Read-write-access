@@ -1,5 +1,5 @@
 output "omada_entitlement_mapping" {
-  description = "Mapping of application monorepos to Entra ID Group Object IDs for Omada IAM catalog configuration"
+  description = "Mapping of application monorepos to Entra ID Group Object IDs for Omada IAM role configuration"
   value = {
     for k, v in var.application_repositories : k => {
       repository_name       = v.repo_name
@@ -17,5 +17,14 @@ output "mcp_run_group" {
     entra_group_name      = var.mcp_run_entra_group_name
     entra_group_object_id = local.mcp_run_object_id
     ado_group_descriptor  = azuredevops_group.mcp_run.descriptor
+  }
+}
+
+output "mcp_platform_group" {
+  description = "MCP Platform group details (required approver if pipeline YAML is edited)"
+  value = {
+    entra_group_name      = var.mcp_platform_entra_group_name
+    entra_group_object_id = local.mcp_platform_object_id
+    ado_group_descriptor  = azuredevops_group.mcp_platform.descriptor
   }
 }
