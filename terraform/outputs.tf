@@ -1,12 +1,14 @@
-output "omada_entitlement_mapping" {
-  description = "Mapping of application monorepos to Entra ID Group Object IDs for Omada IAM role configuration"
+output "omada_team_entitlements" {
+  description = "Mapping of each Team's Entra ID Group (for 1 Omada role per team) to its authorized repositories"
   value = {
-    for k, v in var.application_repositories : k => {
-      repository_name       = v.repo_name
-      repository_id         = data.azuredevops_git_repository.app_repos[k].id
-      entra_group_name      = v.entra_group_name
-      entra_group_object_id = local.app_group_object_ids[k]
-      ado_group_descriptor  = azuredevops_group.app_contributors[k].descriptor
+    for team_key, team_cfg in var.teams : team_key => {
+      entra_group_name      = team_cfg.entra_group_name
+      entra_group_object_id = local.team_group_object_ids[team_key]
+      ado_group_descriptor  = azuredevops_group.team_contributors[team_key].descriptor
+      authorized_repositories = [
+        for repo_key, repo_cfg in var.repositories : repo_cfg.repo_name
+        if contains(repo_cfg.authorized_teams, team_key)
+      ]
     }
   }
 }

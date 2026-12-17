@@ -1,15 +1,15 @@
 variable "ado_org_service_url" {
-  description = "Azure DevOps organization URL (e.g. https://dev.azure.com/tennet-mcp)"
+  description = "Azure DevOps organization URL (e.g. https://dev.azure.com/MCP-TenneT)"
   type        = string
 }
 
 variable "ado_project_name" {
-  description = "Name of the Azure DevOps project hosting application IaC monorepos"
+  description = "Name of the Azure DevOps project hosting application IaC repositories (e.g. de-lima)"
   type        = string
 }
 
 variable "enable_central_platform_repo" {
-  description = "Set true when a central locked platform pipeline repository exists; false when Checkov pipelines reside inside each app repo"
+  description = "Set true when a central locked platform pipeline repository exists; false when Checkov pipelines live inside app repos"
   type        = bool
   default     = false
 }
@@ -27,7 +27,7 @@ variable "validation_pipeline_folder" {
 }
 
 variable "create_entra_groups" {
-  description = "True when MCP creates Entra ID security groups (confirmed by Architecture)"
+  description = "True when MCP creates Entra ID security groups; false if they already exist"
   type        = bool
   default     = true
 }
@@ -35,13 +35,13 @@ variable "create_entra_groups" {
 variable "mcp_run_entra_group_name" {
   description = "Entra ID security group for MCP RUN approvers (convention: App-MCP-CO-ADO_PRJ_<project>_<role>)"
   type        = string
-  default     = "App-MCP-CO-ADO_PRJ_MCP_RUN_Approvers"
+  default     = "App-MCP-CO-ADO_PRJ_de-lima_RUN_Approvers"
 }
 
 variable "mcp_platform_entra_group_name" {
   description = "Entra ID security group required to approve changes to pipeline YAML or Checkov files inside app repos"
   type        = string
-  default     = "App-MCP-CO-ADO_PRJ_MCP_Platform_Approvers"
+  default     = "App-MCP-CO-ADO_PRJ_de-lima_Platform_Approvers"
 }
 
 variable "pipeline_protected_path_filters" {
@@ -69,17 +69,28 @@ variable "itsm_status_check_author_id" {
   default     = null
 }
 
-variable "application_repositories" {
+variable "teams" {
   description = <<-EOT
-    Map of onboarded application IaC monorepos (pilot: LIMA).
+    Map of application teams (one Entra ID group & Omada role per team, per Architecture decision).
+    Key: short team identifier (e.g. "lima").
+    entra_group_name: Entra ID group name following App-MCP-CO-ADO_PRJ_<projectname>_<role>.
+  EOT
+  type = map(object({
+    entra_group_name = string
+  }))
+}
+
+variable "repositories" {
+  description = <<-EOT
+    Map of onboarded repositories (start with 1-2 pilot repos; extend by adding entries here).
     repo_name: exact Git repository name in Azure DevOps.
-    entra_group_name: Entra ID group following App-MCP-CO-ADO_PRJ_<projectname>_<role>.
+    authorized_teams: list of team keys from var.teams granted contributor access to this repo.
     protected_branches: protected branch refs (e.g. ["refs/heads/main"]).
-    checkov_build_definition_id: numeric ID of the existing Checkov validation pipeline for this repo (optional).
+    checkov_build_definition_id: numeric ID of the Checkov validation pipeline for this repo (optional).
   EOT
   type = map(object({
     repo_name                   = string
-    entra_group_name            = string
+    authorized_teams            = list(string)
     protected_branches          = list(string)
     checkov_build_definition_id = optional(number)
   }))

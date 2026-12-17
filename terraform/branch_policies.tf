@@ -1,15 +1,27 @@
 locals {
   repo_branch_matrix = merge([
-    for repo_key, cfg in var.application_repositories : {
+    for repo_key, cfg in var.repositories : {
       for branch in cfg.protected_branches :
       "${repo_key}::${branch}" => {
         repo_key                    = repo_key
         repo_id                     = data.azuredevops_git_repository.app_repos[repo_key].id
         branch                      = branch
-        group_id                    = azuredevops_group.app_contributors[repo_key].id
         checkov_build_definition_id = cfg.checkov_build_definition_id
       }
     }
+  ]...)
+
+  team_repo_branch_matrix = merge([
+    for repo_key, cfg in var.repositories : merge([
+      for team_key in cfg.authorized_teams : {
+        for branch in cfg.protected_branches :
+        "${team_key}::${repo_key}::${branch}" => {
+          repo_id  = data.azuredevops_git_repository.app_repos[repo_key].id
+          branch   = branch
+          group_id = azuredevops_group.team_contributors[team_key].id
+        }
+      }
+    ]...)
   ]...)
 }
 
@@ -17,7 +29,7 @@ locals {
 # 1. Protected Branch Direct Push Block (FR-05, AC-09)
 # ---------------------------------------------------------------------------
 resource "azuredevops_git_permissions" "protected_branch_lock" {
-  for_each      = local.repo_branch_matrix
+  for_each      = local.team_repo_branch_matrix
   project_id    = data.azuredevops_project.iac.id
   repository_id = each.value.repo_id
   branch_name   = each.value.branch
@@ -69,7 +81,7 @@ resource "azuredevops_branch_policy_auto_reviewers" "mcp_run_mandatory" {
     auto_reviewer_ids      = [azuredevops_group.mcp_run.origin_id]
     minimum_approver_count = 1
     submitter_can_vote     = false
-    message                = "Mandatory MCP RUN technical approval + ServiceNow verification (FR-06)"
+    message                = "Mandatory MCP RUN review: verify ServiceNow ticket & confirm Checkov ran actively (FR-06)"
 
     scope {
       repository_id  = each.value.repo_id
@@ -82,8 +94,6 @@ resource "azuredevops_branch_policy_auto_reviewers" "mcp_run_mandatory" {
 # ---------------------------------------------------------------------------
 # 4. Pipeline & Checkov File Edit Protection (Architecture Answer - FR-13/15)
 # ---------------------------------------------------------------------------
-# Because pipeline YAML currently resides in the application repo, any PR
-# modifying pipeline YAML or Checkov configs requires MCP Platform approval.
 resource "azuredevops_branch_policy_auto_reviewers" "pipeline_yaml_protection" {
   for_each   = local.repo_branch_matrix
   project_id = data.azuredevops_project.iac.id
@@ -95,7 +105,7 @@ resource "azuredevops_branch_policy_auto_reviewers" "pipeline_yaml_protection" {
     minimum_approver_count = 1
     submitter_can_vote     = false
     path_filters           = var.pipeline_protected_path_filters
-    message                = "Pipeline YAML / Checkov config changes require MCP Platform approval (FR-13, FR-15)"
+    message                = "WARNING: Pipeline YAML / Checkov file modified — MCP Platform approval required (FR-13, FR-15)"
 
     scope {
       repository_id  = each.value.repo_id

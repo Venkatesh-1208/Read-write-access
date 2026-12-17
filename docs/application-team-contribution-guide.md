@@ -6,11 +6,11 @@
 
 ## 1. Requesting Repository Access via Omada (FR-02)
 1. Log in to the **Omada Identity Portal**.
-2. Request the Omada role mapped to your repository's Entra ID group:
+2. Request your team's Omada role mapped to its Entra ID group:
    `App-MCP-CO-ADO_PRJ_<projectname>_<role>`
-   *(Pilot example for LIMA: `App-MCP-CO-ADO_PRJ_LIMA_Contributor`)*
+   *(Pilot example for LIMA: `App-MCP-CO-ADO_PRJ_de-lima_LIMA_Contributor`)*
 3. Submit the request with business justification and wait for approval.
-4. Once approved, access is provisioned **only to your authorized application repository** (typically within 15–30 minutes via Entra ID sync).
+4. Once approved, access is provisioned **only to your team's explicitly onboarded repositories** (typically within 15–30 minutes via Entra ID sync). Unrelated repositories remain inaccessible.
 5. **Deprovisioning:** Access is revoked via Omada when you leave the team or during periodic access reviews.
 
 ---

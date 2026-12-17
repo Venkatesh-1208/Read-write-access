@@ -1,16 +1,31 @@
-ado_org_service_url                = "https://dev.azure.com/your-org"
-ado_project_name                   = "LIMA-Project"
+ado_org_service_url                = "https://dev.azure.com/MCP-TenneT"
+ado_project_name                   = "de-lima"
 enable_central_platform_repo       = false
 create_entra_groups                = true
-mcp_run_entra_group_name           = "App-MCP-CO-ADO_PRJ_LIMA_RUN_Approvers"
-mcp_platform_entra_group_name      = "App-MCP-CO-ADO_PRJ_LIMA_Platform_Approvers"
+mcp_run_entra_group_name           = "App-MCP-CO-ADO_PRJ_de-lima_RUN_Approvers"
+mcp_platform_entra_group_name      = "App-MCP-CO-ADO_PRJ_de-lima_Platform_Approvers"
 enable_automated_snow_status_check = false
 
-application_repositories = {
+# 1 Entra ID group per Team (mapped once in Omada)
+teams = {
   lima = {
-    repo_name                   = "lima-infra-iac"
-    entra_group_name            = "App-MCP-CO-ADO_PRJ_LIMA_Contributor"
-    protected_branches          = ["refs/heads/main"]
-    checkov_build_definition_id = 42
+    entra_group_name = "App-MCP-CO-ADO_PRJ_de-lima_LIMA_Contributor"
   }
+}
+
+# Start with 1-2 pilot repos; to extend later, simply add more blocks below
+repositories = {
+  lima_shd_storage = {
+    repo_name                   = "lima-shd-storage"
+    authorized_teams            = ["lima"]
+    protected_branches          = ["refs/heads/main"]
+    checkov_build_definition_id = 42 # Replace with actual Pipeline ID from ADO
+  }
+  # Example 2nd pilot repo (uncomment and fill real name + Pipeline ID):
+  # lima_second_repo = {
+  #   repo_name                   = "<second-pilot-repo-name>"
+  #   authorized_teams            = ["lima"]
+  #   protected_branches          = ["refs/heads/main"]
+  #   checkov_build_definition_id = 43
+  # }
 }
