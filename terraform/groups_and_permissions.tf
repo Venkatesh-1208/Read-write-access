@@ -18,37 +18,37 @@ data "azuredevops_git_repository" "app_repos" {
 }
 
 # ---------------------------------------------------------------------------
-# Entra ID Security Groups (1 per Team + RUN + Platform) -> Bound to ADO
+# Entra ID Security Groups (Safe Per-Group Read or Create) -> Bound to ADO
 # ---------------------------------------------------------------------------
 data "azuread_group" "mcp_run_existing" {
-  count            = var.create_entra_groups ? 0 : 1
+  count            = var.create_mcp_run_group ? 0 : 1
   display_name     = var.mcp_run_entra_group_name
   security_enabled = true
 }
 
 resource "azuread_group" "mcp_run_created" {
-  count            = var.create_entra_groups ? 1 : 0
+  count            = var.create_mcp_run_group ? 1 : 0
   display_name     = var.mcp_run_entra_group_name
   security_enabled = true
   description      = "MCP RUN team authorized to approve Application IaC pull requests."
 }
 
 data "azuread_group" "mcp_platform_existing" {
-  count            = var.create_entra_groups ? 0 : 1
+  count            = var.create_mcp_platform_group ? 0 : 1
   display_name     = var.mcp_platform_entra_group_name
   security_enabled = true
 }
 
 resource "azuread_group" "mcp_platform_created" {
-  count            = var.create_entra_groups ? 1 : 0
+  count            = var.create_mcp_platform_group ? 1 : 0
   display_name     = var.mcp_platform_entra_group_name
   security_enabled = true
   description      = "MCP Platform team required to approve edits to pipeline YAML or Checkov configs."
 }
 
 locals {
-  mcp_run_object_id      = var.create_entra_groups ? azuread_group.mcp_run_created[0].object_id : data.azuread_group.mcp_run_existing[0].object_id
-  mcp_platform_object_id = var.create_entra_groups ? azuread_group.mcp_platform_created[0].object_id : data.azuread_group.mcp_platform_existing[0].object_id
+  mcp_run_object_id      = var.create_mcp_run_group ? azuread_group.mcp_run_created[0].object_id : data.azuread_group.mcp_run_existing[0].object_id
+  mcp_platform_object_id = var.create_mcp_platform_group ? azuread_group.mcp_platform_created[0].object_id : data.azuread_group.mcp_platform_existing[0].object_id
 }
 
 resource "azuredevops_group" "mcp_run" {
@@ -60,13 +60,13 @@ resource "azuredevops_group" "mcp_platform" {
 }
 
 data "azuread_group" "team_existing" {
-  for_each         = var.create_entra_groups ? {} : var.teams
+  for_each         = { for k, v in var.teams : k => v if !v.create_entra_group }
   display_name     = each.value.entra_group_name
   security_enabled = true
 }
 
 resource "azuread_group" "team_created" {
-  for_each         = var.create_entra_groups ? var.teams : {}
+  for_each         = { for k, v in var.teams : k => v if v.create_entra_group }
   display_name     = each.value.entra_group_name
   security_enabled = true
   description      = "Omada-managed contributor group for team '${each.key}' (scoped to explicitly onboarded repositories)."
@@ -75,7 +75,7 @@ resource "azuread_group" "team_created" {
 locals {
   team_group_object_ids = {
     for k, v in var.teams :
-    k => (var.create_entra_groups ? azuread_group.team_created[k].object_id : data.azuread_group.team_existing[k].object_id)
+    k => (v.create_entra_group ? azuread_group.team_created[k].object_id : data.azuread_group.team_existing[k].object_id)
   }
 
   # Flatten (team_key, repo_key) pairs for repository-level isolation

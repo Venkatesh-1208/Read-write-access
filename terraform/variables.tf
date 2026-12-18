@@ -26,16 +26,22 @@ variable "validation_pipeline_folder" {
   default     = null
 }
 
-variable "create_entra_groups" {
-  description = "True when MCP creates Entra ID security groups; false if they already exist"
+variable "create_mcp_run_group" {
+  description = "False (safe default) uses an existing Entra ID group for MCP RUN; set true only if creating a new one"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "mcp_run_entra_group_name" {
   description = "Entra ID security group for MCP RUN approvers (convention: App-MCP-CO-ADO_PRJ_<project>_<role>)"
   type        = string
   default     = "App-MCP-CO-ADO_PRJ_de-lima_RUN_Approvers"
+}
+
+variable "create_mcp_platform_group" {
+  description = "False (safe default) uses an existing Entra ID group for MCP Platform; set true only if creating a new one"
+  type        = bool
+  default     = false
 }
 
 variable "mcp_platform_entra_group_name" {
@@ -74,9 +80,11 @@ variable "teams" {
     Map of application teams (one Entra ID group & Omada role per team, per Architecture decision).
     Key: short team identifier (e.g. "lima").
     entra_group_name: Entra ID group name following App-MCP-CO-ADO_PRJ_<projectname>_<role>.
+    create_entra_group: false (safe default) looks up an existing Entra ID group; true creates it.
   EOT
   type = map(object({
-    entra_group_name = string
+    entra_group_name   = string
+    create_entra_group = optional(bool, false)
   }))
 }
 

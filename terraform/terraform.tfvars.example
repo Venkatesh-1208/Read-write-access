@@ -1,15 +1,19 @@
 ado_org_service_url                = "https://dev.azure.com/MCP-TenneT"
 ado_project_name                   = "de-lima"
 enable_central_platform_repo       = false
-create_entra_groups                = true
-mcp_run_entra_group_name           = "App-MCP-CO-ADO_PRJ_de-lima_RUN_Approvers"
-mcp_platform_entra_group_name      = "App-MCP-CO-ADO_PRJ_de-lima_Platform_Approvers"
 enable_automated_snow_status_check = false
+
+# Safe defaults: set create_* = false for existing Entra ID groups, or true only if Terraform should create it
+create_mcp_run_group          = false
+mcp_run_entra_group_name      = "App-MCP-CO-ADO_PRJ_de-lima_RUN_Approvers" # Replace with existing RUN Entra ID group name
+create_mcp_platform_group     = false
+mcp_platform_entra_group_name = "App-MCP-CO-ADO_PRJ_de-lima_Administrators" # Existing de-lima admin/platform group
 
 # 1 Entra ID group per Team (mapped once in Omada)
 teams = {
   lima = {
-    entra_group_name = "App-MCP-CO-ADO_PRJ_de-lima_LIMA_Contributor"
+    entra_group_name   = "App-MCP-CO-ADO_PRJ_de-lima_LIMA_Contributor"
+    create_entra_group = false # Set true only if this LIMA contributor group does not exist yet
   }
 }
 
